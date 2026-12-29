@@ -116,6 +116,51 @@ describe("withdraw", () => {
   });
 });
 
+describe("archived threads", () => {
+  test("the queue and CLI hide open questions until the thread is restored", async () => {
+    const archived = new Set<string>();
+    const h = await harness({ archived });
+    const { id, call } = await h.ask();
+    const other = idIn((await h.cli("thr_other", ...cliAsk)).stdout!);
+    archived.add("thr_child");
+    expect((await h.rpc().list!(null)).open).toMatchObject([{ id: other }]);
+    expect(JSON.parse((await h.cli("thr_other", "list", "--json")).stdout!)).toMatchObject([{ id: other }]);
+    expect(call.done).toBe(false);
+    await h.unarchive("thr_child");
+    expect(h.forms).toHaveLength(1);
+    expect(await h.get(id)).toMatchObject({ status: "open", answer: null });
+    await h.dispose();
+  });
+
+  test("a reload skips archived cards and notices without losing the question", async () => {
+    const before = await harness();
+    const { id } = await before.ask();
+    await before.dispose();
+    const archived = new Set(["thr_child"]);
+    const after = await harness({ db: before.db, archived });
+    await after.tick();
+    expect(after.forms).toEqual([]);
+    expect(after.messages).toEqual([]);
+    await after.unarchive("thr_child");
+    expect(after.forms.map((f) => f.open)).toEqual([true]);
+    expect((await after.post("answer", { id, answer: yes })).status).toBe(200);
+    await after.tick();
+    expect(after.messages.at(-1)!.text).toContain("The owner answered");
+  });
+
+  test("archived questions do not crowd out a question or prevent rejoining it", async () => {
+    const h = await harness();
+    const { id } = await h.ask();
+    for (let i = 0; i < 100; i++) await h.cli("thr_old", ...cliAsk);
+    await h.dispose();
+    const after = await harness({ db: h.db, archived: new Set(["thr_old"]) });
+    await after.tick();
+    expect((await after.rpc().list!(null)).open).toMatchObject([{ id }]);
+    expect((await after.ask()).id).toBe(id);
+    await after.dispose();
+  });
+});
+
 describe("a plugin reload keeps every question", () => {
   const reload = async () => {
     const before = await harness();

@@ -11,13 +11,14 @@ type Values = { language: string; push: string; cardDays: number; promptRule: bo
 const DEFAULTS: Values = { language: "en", push: "off", cardDays: 7, promptRule: true, extraInstructions: "" };
 
 /** Pass the `db` of a disposed harness to load the plugin again, as a reload does. */
-export async function harness(opts: { db?: Database; settings?: Partial<Values> } = {}) {
+export async function harness(opts: { db?: Database; settings?: Partial<Values>; archived?: Set<string> } = {}) {
   const db = opts.db ?? new Database(":memory:");
   let values: Values = { ...DEFAULTS, ...opts.settings };
   const listeners: ((next: Values, prev: Values) => void)[] = [];
   const services: { start(signal: AbortSignal): unknown }[] = [];
   const disposers: (() => void)[] = [];
   const stopping = new AbortController();
+  const events = new Map<string, (event: { thread: { id: string } }) => void>();
   const routes = new Map<string, (c: unknown) => Promise<Response>>();
   const forms: (Form & { drop(): void })[] = [];
   const messages: { threadId: string; text: string }[] = [];
@@ -28,12 +29,14 @@ export async function harness(opts: { db?: Database; settings?: Partial<Values> 
   let tool: { name: string; description: string; instructions?: string; execute(args: unknown, ctx: object): Promise<any> };
   let caller = "owner";
   const bb = {
+    events: { on: (name: string, handler: (event: { thread: { id: string } }) => void) => events.set(name, handler) },
     settings: { define: () => ({ get: async () => values, onChange: (f: (typeof listeners)[number]) => listeners.push(f) }) },
     storage: { database: () => db, migrate: (_: unknown, m: string[]) => m.forEach((s) => db.run(s.replace(/^CREATE (TABLE|INDEX)/, "CREATE $1 IF NOT EXISTS"))) },
     realtime: { publish() {} },
     sdk: {
       threads: {
-        list: async ({ threadIds }: { threadIds: string[] }) => threadIds.map((id) => ({ id, title: "test", projectId: null, parentThreadId: parents[id] ?? null })),
+        list: async ({ threadIds }: { threadIds: string[] }) =>
+          threadIds.map((id) => ({ id, title: "test", projectId: null, parentThreadId: parents[id] ?? null, archivedAt: opts.archived?.has(id) ? 1 : null })),
         send: async ({ threadId, input }: { threadId: string; input: { text: string }[] }) => void messages.push({ threadId, text: input[0]!.text }),
       },
       projects: { get: async () => ({ name: "test" }) },
@@ -83,6 +86,11 @@ export async function harness(opts: { db?: Database; settings?: Partial<Values> 
   const tick = () => new Promise((r) => setTimeout(r, 5));
   const api = {
     db,
+    async unarchive(id: string) {
+      opts.archived?.delete(id);
+      events.get("thread.unarchived")?.({ thread: { id } });
+      await tick();
+    },
     /** bb's order on reload: cards are closed first, then the dispose hooks run. */
     async dispose() {
       for (const f of forms) f.drop();

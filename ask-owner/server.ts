@@ -99,14 +99,35 @@ export default async function askOwnerPlugin(bb: BbPluginApi) {
     db
       .prepare(`INSERT INTO decisions (id, thread_id, status, created_at, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET status = excluded.status, data = excluded.data`)
       .run(d.id, d.threadId, d.status, d.createdAt, JSON.stringify(d));
+  const byId = db.prepare("SELECT data FROM decisions WHERE id = ?");
   const get = (id: string): Decision => {
-    const row = db.prepare(`SELECT data FROM decisions WHERE id = ?`).get(id) as { data: string } | undefined;
+    const row = byId.get(id) as { data: string } | undefined;
     if (!row) throw new Error(`decision ${id} not found`);
     return JSON.parse(row.data) as Decision;
   };
   const list = (status: string, limit: number): Decision[] =>
     (db.prepare(`SELECT data FROM decisions WHERE status = ? ORDER BY created_at DESC LIMIT ?`).all(status, limit) as { data: string }[]).map((r) => JSON.parse(r.data) as Decision);
   const changed = () => bb.realtime.publish("changed", null);
+
+  // Archiving hides a question without answering it. Apply the limit after
+  // checking the threads so archived questions cannot crowd out live ones.
+  const openDecisions = async () => {
+    const rows = db.prepare("SELECT id, thread_id FROM decisions WHERE status = 'open' ORDER BY created_at DESC").all() as { id: string; thread_id: string }[];
+    const ids: string[] = [];
+    const limit = 100;
+    for (let i = 0; i < rows.length && ids.length < limit; i += limit) {
+      const batch = rows.slice(i, i + limit);
+      const threadIds = [...new Set(batch.map((r) => r.thread_id))];
+      const threads = await bb.sdk.threads.list({ threadIds, includeHidden: true, limit: threadIds.length });
+      const active = new Set(threads.filter((t) => t.archivedAt === null).map((t) => t.id));
+      for (const row of batch) {
+        if (active.has(row.thread_id)) ids.push(row.id);
+        if (ids.length === limit) break;
+      }
+    }
+    // Re-read after the last await: the owner may have answered meanwhile.
+    return ids.map(get).filter((d) => d.status === "open");
+  };
 
   /** `joined`: the asker called again, so the new call waits instead of the reopened card. */
   type Outcome = { answer: Answer; via: "thread" | "page" } | { withdrawn: string } | { joined: true };
@@ -128,9 +149,13 @@ export default async function askOwnerPlugin(bb: BbPluginApi) {
     const key = (ask: Ask) => JSON.stringify(ask.questions.map((q) => [q.question, q.options.map((o) => o.label)]));
     return key(a) === key(b);
   };
+  const openInThread = (threadId: string) => {
+    const rows = db.prepare("SELECT data FROM decisions WHERE status = 'open' AND thread_id = ? ORDER BY created_at DESC").all(threadId) as { data: string }[];
+    return rows.map((r) => JSON.parse(r.data) as Decision);
+  };
   /** An open question of this thread whose tool call is gone. */
   const orphaned = (threadId: string, ask: Ask) =>
-    list("open", 100).find((d) => d.threadId === threadId && d.delivery === "tool" && (waiters.get(d.id)?.reopened ?? !waiters.has(d.id)) && sameQuestions(d.ask, ask));
+    openInThread(threadId).find((d) => d.delivery === "tool" && (waiters.get(d.id)?.reopened ?? !waiters.has(d.id)) && sameQuestions(d.ask, ask));
 
   const create = async (threadId: string, ask: Ask, delivery: Decision["delivery"]): Promise<Decision> => {
     const bad = validateAsk(ask);
@@ -284,9 +309,14 @@ export default async function askOwnerPlugin(bb: BbPluginApi) {
     }
   };
 
+  const restoreCards = (decisions: Decision[]) => {
+    for (const d of decisions) if (d.card && !waiters.has(d.id)) void reopen(d);
+  };
+  bb.events.on("thread.unarchived", ({ thread }) => restoreCards(openInThread(thread.id)));
   bb.background.service("cards", {
     start: async (signal) => {
-      for (const d of list("open", 100)) if (d.card && !waiters.has(d.id)) void reopen(d);
+      const open = await openDecisions();
+      if (!signal.aborted) restoreCards(open);
       await new Promise<void>((resolve) => (signal.aborted ? resolve() : signal.addEventListener("abort", () => resolve(), { once: true })));
     },
   });
@@ -331,7 +361,7 @@ export default async function askOwnerPlugin(bb: BbPluginApi) {
   // ------------------------------------------------------------ RPC + CLI
 
   bb.rpc.register(rpcContract, {
-    list: async () => ({ open: list("open", 100), recent: [...list("answered", 20), ...list("cancelled", 10), ...list("withdrawn", 10)].sort((a, b) => b.createdAt - a.createdAt).slice(0, 20) }),
+    list: async () => ({ open: await openDecisions(), recent: [...list("answered", 20), ...list("cancelled", 10), ...list("withdrawn", 10)].sort((a, b) => b.createdAt - a.createdAt).slice(0, 20) }),
   });
 
   const dismiss = (id: string) => {
@@ -391,7 +421,7 @@ export default async function askOwnerPlugin(bb: BbPluginApi) {
       try {
         switch (command) {
           case "list": {
-            const ds = [...list("open", 100), ...(rest.includes("--all") ? [...list("answered", 20), ...list("withdrawn", 10)] : [])];
+            const ds = [...await openDecisions(), ...(rest.includes("--all") ? [...list("answered", 20), ...list("withdrawn", 10)] : [])];
             return ok(rest.includes("--json") ? JSON.stringify(ds) : ds.map(fmt).join("\n\n") || "No open decisions.");
           }
           case "show":

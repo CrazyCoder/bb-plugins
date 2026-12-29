@@ -38,7 +38,7 @@ function DecisionForm({ ask, busy, onSubmit, onCancel }: { ask: Ask; busy: boole
     <div className="flex flex-col gap-4">
       {ask.context ? <p className="whitespace-pre-wrap text-muted-foreground">{ask.context}</p> : null}
       {ask.questions.map((q, i) => (
-        <fieldset key={i} className="flex flex-col gap-2">
+        <fieldset key={i} className="flex min-w-0 flex-col gap-2">
           <legend className="mb-1 whitespace-pre-wrap font-medium">
             {ask.questions.length > 1 ? `${i + 1}. ` : ""}
             {q.question}
@@ -182,8 +182,8 @@ function DecisionsPage() {
   const nav = useBbNavigate();
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-6 text-sm">
-      <header className="flex items-baseline justify-between">
+    <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-5 overflow-y-auto p-6 text-sm [overflow-wrap:anywhere]">
+      <header className="flex flex-wrap items-baseline justify-between gap-x-2">
         <h1 className="text-lg font-semibold">{t.pageTitle}</h1>
         <span className="text-xs text-muted-foreground">{t.pageSubtitle}</span>
       </header>
