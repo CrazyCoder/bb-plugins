@@ -33,17 +33,18 @@ function DecisionForm({ ask, busy, onSubmit, onCancel }: { ask: Ask; busy: boole
   const t = useStrings();
   const [choices, setChoices] = useState<(number | null)[]>(() => ask.questions.map((q) => q.recommended));
   const [comments, setComments] = useState<string[]>(() => ask.questions.map(() => ""));
+  const commentLabels = choices.map((choice) => choice === null ? t.ownAnswer : t.optionalComment);
   const ready = ask.questions.every((_, i) => choices[i] !== null || comments[i]!.trim());
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4 text-foreground">
       {ask.context ? <p className="whitespace-pre-wrap text-muted-foreground">{ask.context}</p> : null}
       {ask.questions.map((q, i) => (
         <fieldset key={i} className="flex min-w-0 flex-col gap-2">
-          <legend className="mb-1 whitespace-pre-wrap font-medium">
+          <legend className="mb-2 max-w-full whitespace-pre-wrap font-medium">
             {ask.questions.length > 1 ? `${i + 1}. ` : ""}
             {q.question}
           </legend>
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-2">
             {q.options.map((o, j) => {
               const n = j + 1;
               const on = choices[i] === n;
@@ -53,13 +54,16 @@ function DecisionForm({ ask, busy, onSubmit, onCancel }: { ask: Ask; busy: boole
                   type="button"
                   aria-pressed={on}
                   onClick={() => setChoices((c) => c.map((x, k) => (k === i ? (on ? null : n) : x)))}
-                  className={`flex flex-col items-start rounded-md border px-3 py-2 text-left ${on ? "border-foreground bg-muted" : "border-border hover:bg-muted"}`}
+                  className={`flex min-h-11 items-start gap-2 rounded-md border px-3 py-2 text-left ${on ? "border-foreground bg-muted" : "border-border hover:bg-muted"}`}
                 >
-                  <span>
-                    {n}. {o.label}
-                    {n === q.recommended ? <span className="ml-2 rounded bg-foreground px-1.5 py-0.5 text-[11px] text-background">{t.recommended}</span> : null}
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 font-medium">
+                      <span>{n}. {o.label}</span>
+                      {n === q.recommended ? <span className="rounded bg-foreground px-1.5 py-0.5 text-[11px] text-background">{t.recommended}</span> : null}
+                    </span>
+                    {o.detail ? <span className="text-xs text-muted-foreground">{o.detail}</span> : null}
                   </span>
-                  {o.detail ? <span className="text-xs text-muted-foreground">{o.detail}</span> : null}
+                  <span aria-hidden="true" className="w-4 shrink-0 text-center font-semibold">{on ? "✓" : null}</span>
                 </button>
               );
             })}
@@ -70,25 +74,27 @@ function DecisionForm({ ask, busy, onSubmit, onCancel }: { ask: Ask; busy: boole
               {q.why}
             </p>
           ) : null}
-          <input
+          <textarea
+            rows={2}
+            aria-label={commentLabels[i]}
             value={comments[i]}
             onChange={(e) => setComments((c) => c.map((x, k) => (k === i ? e.target.value : x)))}
-            placeholder={choices[i] === null ? t.ownAnswer : t.optionalComment}
-            className="rounded-md border border-border bg-transparent px-2 py-1.5"
+            placeholder={commentLabels[i]}
+            className="min-w-0 resize-y rounded-md border border-border bg-transparent px-2 py-1.5 text-base sm:text-sm"
           />
         </fieldset>
       ))}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <button
           type="button"
           disabled={!ready || busy}
           onClick={() => onSubmit({ answers: ask.questions.map((_, i) => ({ choice: choices[i] ?? null, comment: comments[i]!.trim() })) })}
-          className="rounded-md bg-foreground px-3 py-1.5 text-background disabled:opacity-50"
+          className="min-h-11 rounded-md bg-foreground px-4 py-2 text-background disabled:opacity-50"
         >
           {t.answer}
         </button>
         {onCancel ? (
-          <button type="button" disabled={busy} onClick={onCancel} className="rounded-md px-3 py-1.5 text-muted-foreground hover:bg-muted">
+          <button type="button" disabled={busy} onClick={onCancel} className="min-h-11 rounded-md px-4 py-2 text-muted-foreground hover:bg-muted">
             {t.notNow}
           </button>
         ) : null}
@@ -104,7 +110,7 @@ function DecisionCard({ interaction, submit, cancel }: { interaction: { payload:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
-    <div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto p-3 text-sm">
+    <div className="flex min-w-0 flex-col gap-2 text-sm [overflow-wrap:anywhere]">
       <span className="text-xs text-muted-foreground">{t.cardHeader(p.id)}</span>
       <DecisionForm
         ask={p.ask}
@@ -152,9 +158,9 @@ function OpenDecision({ d, onAnswer, onDismiss }: { d: Decision; onAnswer(a: Ans
   const nav = useBbNavigate();
   const [busy, setBusy] = useState(false);
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-border p-4">
+    <div className="flex flex-col gap-3 rounded-md border border-border p-3 sm:p-4">
       <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
-        <button type="button" className="min-w-0 truncate text-left text-primary hover:underline" onClick={() => nav.toThread(d.threadId)}>
+        <button type="button" className="min-w-0 text-left text-primary hover:underline" onClick={() => nav.toThread(d.threadId)}>
           {d.projectName ? `${d.projectName} / ` : ""}
           {d.threadTitle}
         </button>
@@ -182,7 +188,7 @@ function DecisionsPage() {
   const nav = useBbNavigate();
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
   return (
-    <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-5 overflow-y-auto p-6 text-sm [overflow-wrap:anywhere]">
+    <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-5 overflow-y-auto p-3 text-sm [overflow-wrap:anywhere] sm:p-6">
       <header className="flex flex-wrap items-baseline justify-between gap-x-2">
         <h1 className="text-lg font-semibold">{t.pageTitle}</h1>
         <span className="text-xs text-muted-foreground">{t.pageSubtitle}</span>
