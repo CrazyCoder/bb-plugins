@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type UIEvent } from "react";
+import { createPortal } from "react-dom";
 import { experimental_useQuestionFormHost as useQuestionFormHost } from "@get-bb/plugin-sdk/app";
 import type { Strings } from "./strings";
 
@@ -10,15 +11,17 @@ export function useMobileCard() {
   useLayoutEffect(() => {
     const root = card.current;
     if (!root || density !== "default") return;
-    const screen = window.matchMedia("(pointer: coarse) and (max-width: 767px), (pointer: coarse) and (max-height: 540px)");
+    // A keyboard can shrink the viewport to phone height on a wide tablet.
+    const phone = Math.min(screen.width, screen.height) <= 540;
+    const media = window.matchMedia(phone ? "(pointer: coarse)" : "(pointer: coarse) and (max-width: 767px)");
     const update = () => {
       const button = root.closest("section")?.querySelector<HTMLButtonElement>("button[aria-expanded][aria-controls]");
       const target = button?.getAttribute("aria-controls");
-      setToggle(screen.matches && button && target && document.getElementById(target)?.contains(root) ? button : null);
+      setToggle(media.matches && button && target && document.getElementById(target)?.contains(root) ? button : null);
     };
     update();
-    screen.addEventListener("change", update);
-    return () => screen.removeEventListener("change", update);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
   }, [density]);
   return { card, collapse: toggle ? () => toggle.click() : undefined };
 }
@@ -31,6 +34,7 @@ export function MobilePanel({ t, count, collapse, children, actions }: {
   actions: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const header = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const scrollTop = useRef(0);
   const startY = useRef<number | null>(null);
@@ -39,7 +43,16 @@ export function MobilePanel({ t, count, collapse, children, actions }: {
   // bb hides the form with React Activity on collapse and restores its layout effects on expand.
   useLayoutEffect(() => {
     const sheet = dialog.current!;
+    const handle = header.current!;
     const content = body.current!;
+    // Keep a fast swipe from consuming the next tap on bb's collapsed card.
+    const startSwipe = (event: TouchEvent) => {
+      startY.current = null;
+      if (event.touches.length !== 1 || (event.target as Element).closest("button")) return;
+      event.preventDefault();
+      startY.current = event.touches[0].clientY;
+    };
+    handle.addEventListener("touchstart", startSwipe, { passive: false });
     const viewport = window.visualViewport;
     const fit = () => {
       if (!viewport || viewport.scale !== 1) return;
@@ -49,12 +62,14 @@ export function MobilePanel({ t, count, collapse, children, actions }: {
       const focused = document.activeElement;
       if (focused instanceof HTMLTextAreaElement && content.contains(focused)) focused.scrollIntoView({ block: "nearest" });
     };
-    sheet.showModal();
+    // Keep bb's own file previews and image viewer above the sheet.
+    sheet.show();
     fit();
     content.scrollTop = scrollTop.current;
     viewport?.addEventListener("resize", fit);
     viewport?.addEventListener("scroll", fit);
     return () => {
+      handle.removeEventListener("touchstart", startSwipe);
       viewport?.removeEventListener("resize", fit);
       viewport?.removeEventListener("scroll", fit);
       sheet.close();
@@ -71,16 +86,26 @@ export function MobilePanel({ t, count, collapse, children, actions }: {
     setCurrent(atEnd || index < 0 ? count : index + 1);
   }
 
-  return (
+  const panel = (
     <dialog
       ref={dialog}
       aria-label={t.cardTitle}
-      onCancel={(event) => { event.preventDefault(); collapse(); }}
-      className="fixed inset-x-0 top-auto bottom-0 m-0 flex max-h-[94dvh] w-full max-w-none flex-col overflow-hidden rounded-t-2xl border border-border bg-background p-0 text-sm text-foreground shadow-xl backdrop:bg-black/40"
+      onClickCapture={(event) => {
+        // On wide screens bb opens files beside the thread under this sheet.
+        if ((event.target as Element).closest('a[href^="file:"]')) collapse();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.nativeEvent.isComposing && !event.defaultPrevented) {
+          event.stopPropagation();
+          event.preventDefault();
+          collapse();
+        }
+      }}
+      className="fixed inset-x-0 top-auto bottom-0 m-0 flex max-h-[94dvh] w-full max-w-none flex-col overflow-hidden rounded-t-2xl border border-border bg-background p-0 text-sm text-foreground shadow-xl"
     >
       <header
+        ref={header}
         className="shrink-0 touch-none select-none border-b border-border pl-4 pr-2 pt-2"
-        onTouchStart={(event) => { startY.current = event.touches.length === 1 ? event.touches[0].clientY : null; }}
         onTouchEnd={(event) => {
           if (startY.current !== null && event.changedTouches[0].clientY - startY.current >= 48) collapse();
           startY.current = null;
@@ -103,5 +128,19 @@ export function MobilePanel({ t, count, collapse, children, actions }: {
         {actions}
       </footer>
     </dialog>
+  );
+
+  // Render outside the host's size container, which can clip fixed children.
+  return createPortal(
+    <div
+      data-bb-plugin-root=""
+      data-bb-plugin="ask-owner"
+      data-bb-portaled-overlay=""
+      className="fixed inset-0 z-40 bg-black/40 [overflow-wrap:anywhere]"
+      onClick={(event) => { if (event.target === event.currentTarget) collapse(); }}
+    >
+      {panel}
+    </div>,
+    document.body,
   );
 }

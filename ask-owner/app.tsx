@@ -155,7 +155,10 @@ function DecisionCard({ interaction, submit, cancel }: { interaction: { payload:
             )
             .finally(() => setBusy(false));
         }}
-        onCancel={() => void cancel()}
+        onCancel={() => void cancel().catch((e) => {
+          // bb displays cancellation errors below the inline card, behind the mobile panel.
+          if (collapse) setError(e instanceof Error ? e.message : String(e));
+        })}
       />
     </div>
   );
