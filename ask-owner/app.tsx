@@ -28,15 +28,10 @@ async function ownerCall<K extends keyof typeof ownerInputs>(name: K, input: z.i
   if (!body?.ok) throw new Error(typeof body?.error === "string" ? body.error : `HTTP ${res.status}`);
 }
 
-function DecisionText({ text, source }: { text: string; source: boolean }) {
-  return source ? <div className="whitespace-pre-wrap">{text}</div> : <Markdown content={text} />;
-}
-
 /** Questions with option buttons; the recommended option is preselected and marked. */
 function DecisionForm({ ask, busy, onSubmit, onCancel }: { ask: Ask; busy: boolean; onSubmit(a: Answer): void; onCancel?(): void }) {
   const t = useStrings();
   const formId = useId();
-  const [source, setSource] = useState(false);
   const [voiceActive, setVoiceActive] = useState(() => ask.questions.map(() => false));
   const [choices, setChoices] = useState<(number | null)[]>(() => ask.questions.map((q) => q.recommended));
   const [comments, setComments] = useState<string[]>(() => ask.questions.map(() => ""));
@@ -44,15 +39,12 @@ function DecisionForm({ ask, busy, onSubmit, onCancel }: { ask: Ask; busy: boole
   const ready = !voiceActive.some(Boolean) && ask.questions.every((_, i) => choices[i] !== null || comments[i]!.trim());
   return (
     <div className="flex min-w-0 flex-col gap-4 text-foreground">
-      <button type="button" className="self-start rounded-md border border-border px-3 py-2 text-xs hover:bg-muted" onClick={() => setSource(!source)}>
-        {source ? t.preview : t.source}
-      </button>
-      {ask.context ? <div className="text-muted-foreground"><DecisionText text={ask.context} source={source} /></div> : null}
+      {ask.context ? <div className="text-muted-foreground"><Markdown content={ask.context} /></div> : null}
       {ask.questions.map((q, i) => (
         <div key={i} role="group" aria-labelledby={`${formId}-${i}`} className="flex min-w-0 flex-col gap-2">
           <div id={`${formId}-${i}`} className="flex items-baseline gap-2 font-medium">
             {ask.questions.length > 1 ? <span className="shrink-0">{i + 1}.</span> : null}
-            <div className="min-w-0 flex-1"><DecisionText text={q.question} source={source} /></div>
+            <div className="min-w-0 flex-1"><Markdown content={q.question} /></div>
           </div>
           <div className="flex flex-col gap-2">
             {q.options.map((o, j) => {
@@ -80,7 +72,7 @@ function DecisionForm({ ask, busy, onSubmit, onCancel }: { ask: Ask; busy: boole
           </div>
           {q.why ? (
             <div className="text-xs text-muted-foreground">
-              <DecisionText text={t.why + q.why} source={source} />
+              <Markdown content={t.why + q.why} />
             </div>
           ) : null}
           <VoiceInputTextarea
