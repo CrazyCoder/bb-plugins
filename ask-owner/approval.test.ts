@@ -44,6 +44,17 @@ describe("an agent cannot answer", () => {
 });
 
 describe("the owner's paths", () => {
+  test("the thread header shows the question count for a batch", async () => {
+    const h = await harness();
+    const question = { options: [{ label: "Yes" }, { label: "No" }], recommended: 1 };
+    const questions = ["Apply the change?", "Run tests?"].map((title) => ({ ...question, question: title }));
+    const call = h.tool().execute({ questions }, { threadId: "thr_child" });
+    await h.tick();
+    expect(h.forms[0]!.title).toBe("Owner decision (2)");
+    await h.dispose();
+    await call;
+  });
+
   test("Decisions page: the tool call resumes with the answer", async () => {
     const h = await harness();
     const { id, call } = await h.ask();

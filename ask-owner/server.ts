@@ -259,7 +259,7 @@ export default async function askOwnerPlugin(bb: BbPluginApi) {
         {
           threadId: d.threadId,
           rendererId: "decision",
-          title: text().cardTitle,
+          title: d.ask.questions.length > 1 ? `${text().cardTitle} (${d.ask.questions.length})` : text().cardTitle,
           payload: { id: d.id, ask: d.ask } as unknown as Parameters<typeof bb.ui.requestInput>[0]["payload"],
           timeoutMs,
           describeSubmission: () => {

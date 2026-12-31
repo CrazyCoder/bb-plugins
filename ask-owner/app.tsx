@@ -4,6 +4,7 @@ import { definePluginApp, Markdown, useBbNavigate, useRpc, useSettings, experime
 import type { z } from "zod";
 import type { Answer, Ask } from "./model";
 import type { Decision, ownerInputs, rpcContract } from "./server";
+import { MobilePanel, useMobileCard } from "./mobile";
 import { pickStrings, type Strings } from "./strings";
 
 const POLL_MS = 15_000;
@@ -29,7 +30,14 @@ async function ownerCall<K extends keyof typeof ownerInputs>(name: K, input: z.i
 }
 
 /** Questions with option buttons; the recommended option is preselected and marked. */
-function DecisionForm({ ask, busy, onSubmit, onCancel }: { ask: Ask; busy: boolean; onSubmit(a: Answer): void; onCancel?(): void }) {
+function DecisionForm({ ask, busy, onSubmit, onCancel, collapse, error }: {
+  ask: Ask;
+  busy: boolean;
+  onSubmit(a: Answer): void;
+  onCancel?(): void;
+  collapse?: () => void;
+  error?: string | null;
+}) {
   const t = useStrings();
   const formId = useId();
   const [voiceActive, setVoiceActive] = useState(() => ask.questions.map(() => false));
@@ -37,11 +45,11 @@ function DecisionForm({ ask, busy, onSubmit, onCancel }: { ask: Ask; busy: boole
   const [comments, setComments] = useState<string[]>(() => ask.questions.map(() => ""));
   const commentLabels = choices.map((choice) => choice === null ? t.ownAnswer : t.optionalComment);
   const ready = !voiceActive.some(Boolean) && ask.questions.every((_, i) => choices[i] !== null || comments[i]!.trim());
-  return (
-    <div className="flex min-w-0 flex-col gap-4 text-foreground">
+  const fields = (
+    <>
       {ask.context ? <div className="text-muted-foreground"><Markdown content={ask.context} /></div> : null}
       {ask.questions.map((q, i) => (
-        <div key={i} role="group" aria-labelledby={`${formId}-${i}`} className="flex min-w-0 flex-col gap-2">
+        <div key={i} data-question={i + 1} role="group" aria-labelledby={`${formId}-${i}`} className="flex min-w-0 flex-col gap-2">
           <div id={`${formId}-${i}`} className="flex items-baseline gap-2 font-medium">
             {ask.questions.length > 1 ? <span className="shrink-0">{i + 1}.</span> : null}
             <div className="min-w-0 flex-1"><Markdown content={q.question} /></div>
@@ -87,6 +95,10 @@ function DecisionForm({ ask, busy, onSubmit, onCancel }: { ask: Ask; busy: boole
           />
         </div>
       ))}
+    </>
+  );
+  const actions = (
+    <>
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
@@ -102,6 +114,16 @@ function DecisionForm({ ask, busy, onSubmit, onCancel }: { ask: Ask; busy: boole
           </button>
         ) : null}
       </div>
+      {error ? <div role="alert" className="max-h-20 overflow-y-auto text-destructive">{error}</div> : null}
+    </>
+  );
+  if (collapse) {
+    return <MobilePanel t={t} count={ask.questions.length} collapse={collapse} actions={actions}>{fields}</MobilePanel>;
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-4 text-foreground">
+      {fields}
+      {actions}
     </div>
   );
 }
@@ -110,14 +132,18 @@ function DecisionForm({ ask, busy, onSubmit, onCancel }: { ask: Ask; busy: boole
 function DecisionCard({ interaction, submit, cancel }: { interaction: { payload: unknown }; submit(v: unknown): Promise<void>; cancel(): Promise<void> }) {
   const t = useStrings();
   const p = interaction.payload as { id: string; ask: Ask };
+  const { card, collapse } = useMobileCard();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
-    <div className="flex min-w-0 flex-col gap-2 text-sm [overflow-wrap:anywhere]">
-      <span className="text-xs text-muted-foreground">{t.cardHeader(p.id)}</span>
+    <div ref={card} className="flex min-w-0 flex-col gap-2 text-sm [overflow-wrap:anywhere]">
+      {!collapse && <span className="text-xs text-muted-foreground">{t.cardHeader(p.id)}</span>}
       <DecisionForm
+        key={p.id}
         ask={p.ask}
         busy={busy}
+        collapse={collapse}
+        error={error}
         onSubmit={(a) => {
           setBusy(true);
           setError(null);
@@ -131,7 +157,6 @@ function DecisionCard({ interaction, submit, cancel }: { interaction: { payload:
         }}
         onCancel={() => void cancel()}
       />
-      {error ? <div className="text-destructive">{error}</div> : null}
     </div>
   );
 }
