@@ -11,17 +11,13 @@ export function useMobileCard() {
   useLayoutEffect(() => {
     const root = card.current;
     if (!root || density !== "default") return;
-    // A keyboard can shrink the viewport to phone height on a wide tablet.
+    // Choose the layout on each expansion. Switching trees on rotation unmounts
+    // bb's voice editor and discards its recording, including any pending retry.
     const phone = Math.min(screen.width, screen.height) <= 540;
-    const media = window.matchMedia(phone ? "(pointer: coarse)" : "(pointer: coarse) and (max-width: 767px)");
-    const update = () => {
-      const button = root.closest("section")?.querySelector<HTMLButtonElement>("button[aria-expanded][aria-controls]");
-      const target = button?.getAttribute("aria-controls");
-      setToggle(media.matches && button && target && document.getElementById(target)?.contains(root) ? button : null);
-    };
-    update();
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
+    const mobile = window.matchMedia(phone ? "(pointer: coarse)" : "(pointer: coarse) and (max-width: 767px)").matches;
+    const button = root.closest("section")?.querySelector<HTMLButtonElement>("button[aria-expanded][aria-controls]");
+    const target = button?.getAttribute("aria-controls");
+    setToggle(mobile && button && target && document.getElementById(target)?.contains(root) ? button : null);
   }, [density]);
   return { card, collapse: toggle ? () => toggle.click() : undefined };
 }
