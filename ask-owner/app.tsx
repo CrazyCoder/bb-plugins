@@ -40,6 +40,7 @@ function DecisionForm({ ask, busy, onSubmit, onCancel, collapse, error }: {
 }) {
   const t = useStrings();
   const formId = useId();
+  const multiple = ask.questions.length > 1;
   const [voiceActive, setVoiceActive] = useState(() => ask.questions.map(() => false));
   const [choices, setChoices] = useState<(number | null)[]>(() => ask.questions.map((q) => q.recommended));
   const [comments, setComments] = useState<string[]>(() => ask.questions.map(() => ""));
@@ -50,9 +51,14 @@ function DecisionForm({ ask, busy, onSubmit, onCancel, collapse, error }: {
       {ask.context ? <div className="text-muted-foreground"><Markdown content={ask.context} /></div> : null}
       {ask.questions.map((q, i) => (
         <div key={i} data-question={i + 1} role="group" aria-labelledby={`${formId}-${i}`} className="flex min-w-0 flex-col gap-2">
-          <div id={`${formId}-${i}`} className="flex items-baseline gap-2 font-medium">
-            {ask.questions.length > 1 ? <span className="shrink-0">{i + 1}.</span> : null}
-            <div className="min-w-0 flex-1"><Markdown content={q.question} /></div>
+          <div id={`${formId}-${i}`} className="font-medium">
+            {multiple && (
+              <h3 className="mb-2 flex items-center gap-3">
+                <span className="rounded-md bg-foreground px-2 py-1 text-xs font-semibold text-background">{t.questionNumber(i + 1)}</span>
+                <span className="h-px flex-1 bg-foreground/30" />
+              </h3>
+            )}
+            <Markdown content={q.question} />
           </div>
           <div className="flex flex-col gap-2">
             {q.options.map((o, j) => {
@@ -66,14 +72,21 @@ function DecisionForm({ ask, busy, onSubmit, onCancel, collapse, error }: {
                   onClick={() => setChoices((c) => c.map((x, k) => (k === i ? (on ? null : n) : x)))}
                   className={`flex min-h-11 items-start gap-2 rounded-md border px-3 py-2 text-left ${on ? "border-foreground bg-muted" : "border-border hover:bg-muted"}`}
                 >
+                  <span
+                    aria-hidden="true"
+                    className={multiple
+                      ? `mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${on ? "border-foreground bg-foreground text-background" : "border-muted-foreground"}`
+                      : "order-last w-4 shrink-0 text-center font-semibold"}
+                  >
+                    {on ? "✓" : null}
+                  </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 font-medium">
-                      <span>{n}. {o.label}</span>
-                      {n === q.recommended ? <span className="rounded bg-foreground px-1.5 py-0.5 text-[11px] text-background">{t.recommended}</span> : null}
+                      <span>{multiple ? o.label : `${n}. ${o.label}`}</span>
+                      {n === q.recommended ? <span className={`rounded px-1.5 py-0.5 text-[11px] ${multiple ? "bg-foreground/10" : "bg-foreground text-background"}`}>{t.recommended}</span> : null}
                     </span>
                     {o.detail ? <span className="text-xs text-muted-foreground">{o.detail}</span> : null}
                   </span>
-                  <span aria-hidden="true" className="w-4 shrink-0 text-center font-semibold">{on ? "✓" : null}</span>
                 </button>
               );
             })}

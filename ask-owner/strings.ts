@@ -44,6 +44,7 @@ const en = {
   // thread card and page
   locale: "en-US",
   collapse: "Collapse decision",
+  questionNumber: (n: number) => `Question ${n}`,
   questionPosition: (current: number, total: number) => `Question ${current} of ${total}`,
   recommended: "recommended",
   why: "Why I recommend it: ",
@@ -101,6 +102,7 @@ const ru: Strings = {
 
   locale: "ru-RU",
   collapse: "Свернуть карточку",
+  questionNumber: (n) => `Вопрос ${n}`,
   questionPosition: (current, total) => `Вопрос ${current} из ${total}`,
   recommended: "рекомендую",
   why: "Почему рекомендую: ",
