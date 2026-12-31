@@ -29,7 +29,7 @@ export function useMobileCard() {
 export function MobilePanel({ t, count, collapse, children, actions }: {
   t: Strings;
   count: number;
-  collapse(): void;
+  collapse?: () => void;
   children: ReactNode;
   actions: ReactNode;
 }) {
@@ -92,13 +92,13 @@ export function MobilePanel({ t, count, collapse, children, actions }: {
       aria-label={t.cardTitle}
       onClickCapture={(event) => {
         // On wide screens bb opens files beside the thread under this sheet.
-        if ((event.target as Element).closest('a[href^="file:"]')) collapse();
+        if ((event.target as Element).closest('a[href^="file:"]')) collapse?.();
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape" && !event.nativeEvent.isComposing && !event.defaultPrevented) {
           event.stopPropagation();
           event.preventDefault();
-          collapse();
+          collapse?.();
         }
       }}
       className="fixed inset-x-0 top-auto bottom-0 m-0 flex max-h-[94dvh] w-full max-w-none flex-col overflow-hidden rounded-t-2xl border border-border bg-background p-0 text-sm text-foreground shadow-xl"
@@ -107,14 +107,14 @@ export function MobilePanel({ t, count, collapse, children, actions }: {
         ref={header}
         className="shrink-0 touch-none select-none border-b border-border pl-4 pr-2 pt-2"
         onTouchEnd={(event) => {
-          if (startY.current !== null && event.changedTouches[0].clientY - startY.current >= 48) collapse();
+          if (startY.current !== null && event.changedTouches[0].clientY - startY.current >= 48) collapse?.();
           startY.current = null;
         }}
       >
         <div className="mx-auto h-1 w-10 rounded-full bg-muted-foreground/50" />
         <div className="flex items-center justify-between gap-2">
           <span className="font-semibold">{count > 1 ? t.questionPosition(current, count) : t.cardTitle}</span>
-          <button type="button" aria-label={t.collapse} className="flex size-11 shrink-0 items-center justify-center rounded-full outline-none focus-visible:bg-muted" onClick={collapse}>
+          <button type="button" aria-label={t.collapse} disabled={!collapse} className="flex size-11 shrink-0 items-center justify-center rounded-full outline-none focus-visible:bg-muted disabled:opacity-50" onClick={collapse}>
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <path d="m4 7 6 6 6-6" />
             </svg>
@@ -137,7 +137,7 @@ export function MobilePanel({ t, count, collapse, children, actions }: {
       data-bb-plugin="ask-owner"
       data-bb-portaled-overlay=""
       className="fixed inset-0 z-40 bg-black/40 [overflow-wrap:anywhere]"
-      onClick={(event) => { if (event.target === event.currentTarget) collapse(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) collapse?.(); }}
     >
       {panel}
     </div>,

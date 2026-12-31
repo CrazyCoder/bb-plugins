@@ -1,5 +1,5 @@
 // bb-plugin-ask-owner: the answer form (thread card and page) and the Decisions page.
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { definePluginApp, Markdown, useBbNavigate, useRpc, useSettings, experimental_VoiceInputTextarea as VoiceInputTextarea } from "@get-bb/plugin-sdk/app";
 import type { z } from "zod";
 import type { Answer, Ask } from "./model";
@@ -44,11 +44,22 @@ function DecisionForm({ ask, busy, onSubmit, onCancel, collapse, error }: {
   const [voiceActive, setVoiceActive] = useState(() => ask.questions.map(() => false));
   const [choices, setChoices] = useState<(number | null)[]>(() => ask.questions.map((q) => q.recommended));
   const [comments, setComments] = useState<string[]>(() => ask.questions.map(() => ""));
-  const [expanded, setExpanded] = useState(() => ask.questions.map(() => false));
-  const showComment = (index: number, show: boolean) => setExpanded((items) => items.map((open, i) => i === index ? show : open));
+  // Mount on first use, then hide so bb keeps recordings available for retry.
+  const [expanded, setExpanded] = useState<Record<number, boolean>>({});
+  const focusIndex = useRef<number | null>(null);
+  function showComment(index: number, show: boolean) {
+    focusIndex.current = show ? index : null;
+    setExpanded((items) => ({ ...items, [index]: show }));
+  }
+  useLayoutEffect(() => {
+    if (focusIndex.current === null) return;
+    document.getElementById(`${formId}-comment-${focusIndex.current}`)?.querySelector("textarea")?.focus();
+    focusIndex.current = null;
+  }, [expanded, formId]);
   const commentLabels = choices.map((choice) => choice === null ? t.ownAnswer : t.optionalComment);
   const previews = comments.map((text) => text.trim().split(/\r?\n/, 1)[0]);
-  const ready = !voiceActive.some(Boolean) && ask.questions.every((_, i) => choices[i] !== null || comments[i]!.trim());
+  const dictating = voiceActive.some(Boolean);
+  const ready = !dictating && ask.questions.every((_, i) => choices[i] !== null || comments[i]!.trim());
   const fields = (
     <>
       {ask.context ? <div className="text-muted-foreground"><Markdown content={ask.context} /></div> : null}
@@ -105,7 +116,7 @@ function DecisionForm({ ask, busy, onSubmit, onCancel, collapse, error }: {
           <div>
             <button
               type="button"
-              aria-expanded={expanded[i]}
+              aria-expanded={expanded[i] ?? false}
               aria-controls={`${formId}-comment-${i}`}
               disabled={busy || voiceActive[i]}
               onClick={() => showComment(i, !expanded[i])}
@@ -122,10 +133,9 @@ function DecisionForm({ ask, busy, onSubmit, onCancel, collapse, error }: {
                 {expanded[i] ? t.collapseField : previews[i] || (choices[i] === null ? t.ownAnswer : t.addComment)}
               </span>
             </button>
-            <div id={`${formId}-comment-${i}`}>
-              {expanded[i] && (
+            <div id={`${formId}-comment-${i}`} hidden={!expanded[i]}>
+              {expanded[i] !== undefined && (
                 <VoiceInputTextarea
-                  autoFocus
                   rows={2}
                   disabled={busy}
                   aria-label={commentLabels[i]}
@@ -154,7 +164,7 @@ function DecisionForm({ ask, busy, onSubmit, onCancel, collapse, error }: {
           {t.answer}
         </button>
         {onCancel ? (
-          <button type="button" disabled={busy} onClick={onCancel} className="min-h-11 rounded-md px-4 py-2 text-muted-foreground hover:bg-muted">
+          <button type="button" disabled={busy || dictating} onClick={onCancel} className="min-h-11 rounded-md px-4 py-2 text-muted-foreground hover:bg-muted disabled:opacity-50">
             {t.notNow}
           </button>
         ) : null}
@@ -163,7 +173,7 @@ function DecisionForm({ ask, busy, onSubmit, onCancel, collapse, error }: {
     </>
   );
   if (collapse) {
-    return <MobilePanel t={t} count={ask.questions.length} collapse={collapse} actions={actions}>{fields}</MobilePanel>;
+    return <MobilePanel t={t} count={ask.questions.length} collapse={dictating ? undefined : collapse} actions={actions}>{fields}</MobilePanel>;
   }
   return (
     <div className="flex min-w-0 flex-col gap-4 text-foreground">
@@ -200,10 +210,14 @@ function DecisionCard({ interaction, submit, cancel }: { interaction: { payload:
             )
             .finally(() => setBusy(false));
         }}
-        onCancel={() => void cancel().catch((e) => {
-          // bb displays cancellation errors below the inline card, behind the mobile panel.
-          if (collapse) setError(e instanceof Error ? e.message : String(e));
-        })}
+        onCancel={() => {
+          setBusy(true);
+          setError(null);
+          void cancel().catch((e) => {
+            // bb displays cancellation errors below the inline card, behind the mobile panel.
+            if (collapse) setError(e instanceof Error ? e.message : String(e));
+          }).finally(() => setBusy(false));
+        }}
       />
     </div>
   );
