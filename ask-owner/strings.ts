@@ -43,6 +43,8 @@ const en = {
 
   // thread card and page
   locale: "en-US",
+  source: "Show source",
+  preview: "Preview Markdown",
   recommended: "recommended",
   why: "Why I recommend it: ",
   ownAnswer: "Your own answer",
@@ -98,6 +100,8 @@ const ru: Strings = {
   cliAsked: (id) => `Asked ${id}. The owner's answer will arrive in this thread as a message «[bb decisions] Ответ владельца…». End your turn now.`,
 
   locale: "ru-RU",
+  source: "Показать исходник",
+  preview: "Предпросмотр Markdown",
   recommended: "рекомендую",
   why: "Почему рекомендую: ",
   ownAnswer: "Свой ответ",

@@ -1,6 +1,6 @@
 // bb-plugin-ask-owner: the answer form (thread card and page) and the Decisions page.
-import { useCallback, useEffect, useState } from "react";
-import { definePluginApp, useBbNavigate, useRpc, useSettings } from "@get-bb/plugin-sdk/app";
+import { useCallback, useEffect, useId, useState } from "react";
+import { definePluginApp, Markdown, useBbNavigate, useRpc, useSettings, experimental_VoiceInputTextarea as VoiceInputTextarea } from "@get-bb/plugin-sdk/app";
 import type { z } from "zod";
 import type { Answer, Ask } from "./model";
 import type { Decision, ownerInputs, rpcContract } from "./server";
@@ -28,22 +28,32 @@ async function ownerCall<K extends keyof typeof ownerInputs>(name: K, input: z.i
   if (!body?.ok) throw new Error(typeof body?.error === "string" ? body.error : `HTTP ${res.status}`);
 }
 
+function DecisionText({ text, source }: { text: string; source: boolean }) {
+  return source ? <div className="whitespace-pre-wrap">{text}</div> : <Markdown content={text} />;
+}
+
 /** Questions with option buttons; the recommended option is preselected and marked. */
 function DecisionForm({ ask, busy, onSubmit, onCancel }: { ask: Ask; busy: boolean; onSubmit(a: Answer): void; onCancel?(): void }) {
   const t = useStrings();
+  const formId = useId();
+  const [source, setSource] = useState(false);
+  const [voiceActive, setVoiceActive] = useState(() => ask.questions.map(() => false));
   const [choices, setChoices] = useState<(number | null)[]>(() => ask.questions.map((q) => q.recommended));
   const [comments, setComments] = useState<string[]>(() => ask.questions.map(() => ""));
   const commentLabels = choices.map((choice) => choice === null ? t.ownAnswer : t.optionalComment);
-  const ready = ask.questions.every((_, i) => choices[i] !== null || comments[i]!.trim());
+  const ready = !voiceActive.some(Boolean) && ask.questions.every((_, i) => choices[i] !== null || comments[i]!.trim());
   return (
     <div className="flex min-w-0 flex-col gap-4 text-foreground">
-      {ask.context ? <p className="whitespace-pre-wrap text-muted-foreground">{ask.context}</p> : null}
+      <button type="button" className="self-start rounded-md border border-border px-3 py-2 text-xs hover:bg-muted" onClick={() => setSource(!source)}>
+        {source ? t.preview : t.source}
+      </button>
+      {ask.context ? <div className="text-muted-foreground"><DecisionText text={ask.context} source={source} /></div> : null}
       {ask.questions.map((q, i) => (
-        <fieldset key={i} className="flex min-w-0 flex-col gap-2">
-          <legend className="mb-2 max-w-full whitespace-pre-wrap font-medium">
-            {ask.questions.length > 1 ? `${i + 1}. ` : ""}
-            {q.question}
-          </legend>
+        <div key={i} role="group" aria-labelledby={`${formId}-${i}`} className="flex min-w-0 flex-col gap-2">
+          <div id={`${formId}-${i}`} className="flex items-baseline gap-2 font-medium">
+            {ask.questions.length > 1 ? <span className="shrink-0">{i + 1}.</span> : null}
+            <div className="min-w-0 flex-1"><DecisionText text={q.question} source={source} /></div>
+          </div>
           <div className="flex flex-col gap-2">
             {q.options.map((o, j) => {
               const n = j + 1;
@@ -69,20 +79,21 @@ function DecisionForm({ ask, busy, onSubmit, onCancel }: { ask: Ask; busy: boole
             })}
           </div>
           {q.why ? (
-            <p className="text-xs text-muted-foreground">
-              {t.why}
-              {q.why}
-            </p>
+            <div className="text-xs text-muted-foreground">
+              <DecisionText text={t.why + q.why} source={source} />
+            </div>
           ) : null}
-          <textarea
+          <VoiceInputTextarea
             rows={2}
+            disabled={busy}
             aria-label={commentLabels[i]}
-            value={comments[i]}
-            onChange={(e) => setComments((c) => c.map((x, k) => (k === i ? e.target.value : x)))}
+            value={comments[i]!}
+            onValueChange={(value) => setComments((c) => c.map((x, k) => k === i ? value : x))}
+            onVoiceInputActiveChange={(active) => setVoiceActive((v) => v[i] === active ? v : v.map((x, k) => k === i ? active : x))}
             placeholder={commentLabels[i]}
-            className="min-w-0 resize-y rounded-md border border-border bg-transparent px-2 py-1.5 text-base sm:text-sm"
+            className="block w-full min-w-0 resize-y rounded-md border border-border bg-transparent px-2 pt-1.5 text-base sm:text-sm"
           />
-        </fieldset>
+        </div>
       ))}
       <div className="flex flex-wrap gap-2">
         <button
