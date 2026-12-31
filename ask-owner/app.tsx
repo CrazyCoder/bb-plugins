@@ -44,7 +44,10 @@ function DecisionForm({ ask, busy, onSubmit, onCancel, collapse, error }: {
   const [voiceActive, setVoiceActive] = useState(() => ask.questions.map(() => false));
   const [choices, setChoices] = useState<(number | null)[]>(() => ask.questions.map((q) => q.recommended));
   const [comments, setComments] = useState<string[]>(() => ask.questions.map(() => ""));
+  const [expanded, setExpanded] = useState(() => ask.questions.map(() => false));
+  const showComment = (index: number, show: boolean) => setExpanded((items) => items.map((open, i) => i === index ? show : open));
   const commentLabels = choices.map((choice) => choice === null ? t.ownAnswer : t.optionalComment);
+  const previews = comments.map((text) => text.trim().split(/\r?\n/, 1)[0]);
   const ready = !voiceActive.some(Boolean) && ask.questions.every((_, i) => choices[i] !== null || comments[i]!.trim());
   const fields = (
     <>
@@ -69,7 +72,10 @@ function DecisionForm({ ask, busy, onSubmit, onCancel, collapse, error }: {
                   key={j}
                   type="button"
                   aria-pressed={on}
-                  onClick={() => setChoices((c) => c.map((x, k) => (k === i ? (on ? null : n) : x)))}
+                  onClick={() => {
+                    setChoices((c) => c.map((x, k) => (k === i ? (on ? null : n) : x)));
+                    if (on) showComment(i, true);
+                  }}
                   className={`flex min-h-11 items-start gap-2 rounded-md border px-3 py-2 text-left ${on ? "border-foreground bg-muted" : "border-border hover:bg-muted"}`}
                 >
                   <span
@@ -96,16 +102,42 @@ function DecisionForm({ ask, busy, onSubmit, onCancel, collapse, error }: {
               <Markdown content={t.why + q.why} />
             </div>
           ) : null}
-          <VoiceInputTextarea
-            rows={2}
-            disabled={busy}
-            aria-label={commentLabels[i]}
-            value={comments[i]!}
-            onValueChange={(value) => setComments((c) => c.map((x, k) => k === i ? value : x))}
-            onVoiceInputActiveChange={(active) => setVoiceActive((v) => v[i] === active ? v : v.map((x, k) => k === i ? active : x))}
-            placeholder={commentLabels[i]}
-            className="block w-full min-w-0 resize-y rounded-md border border-border bg-transparent px-2 pt-1.5 text-base sm:text-sm"
-          />
+          <div>
+            <button
+              type="button"
+              aria-expanded={expanded[i]}
+              aria-controls={`${formId}-comment-${i}`}
+              disabled={busy || voiceActive[i]}
+              onClick={() => showComment(i, !expanded[i])}
+              className="flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+            >
+              {!expanded[i] && previews[i] ? (
+                <svg aria-hidden="true" className="size-4 shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.5">
+                  <path d="M3 17l1-4L14 3a2.12 2.12 0 0 1 3 3L7 16zM12 5l3 3" />
+                </svg>
+              ) : (
+                <span aria-hidden="true" className="shrink-0 text-base">{expanded[i] ? "−" : "+"}</span>
+              )}
+              <span className="truncate">
+                {expanded[i] ? t.collapseField : previews[i] || (choices[i] === null ? t.ownAnswer : t.addComment)}
+              </span>
+            </button>
+            <div id={`${formId}-comment-${i}`}>
+              {expanded[i] && (
+                <VoiceInputTextarea
+                  autoFocus
+                  rows={2}
+                  disabled={busy}
+                  aria-label={commentLabels[i]}
+                  value={comments[i]!}
+                  onValueChange={(value) => setComments((c) => c.map((x, k) => k === i ? value : x))}
+                  onVoiceInputActiveChange={(active) => setVoiceActive((v) => v[i] === active ? v : v.map((x, k) => k === i ? active : x))}
+                  placeholder={commentLabels[i]}
+                  className="block w-full min-w-0 resize-y rounded-md border border-border bg-transparent px-2 pt-1.5 text-base sm:text-sm"
+                />
+              )}
+            </div>
+          </div>
         </div>
       ))}
     </>
