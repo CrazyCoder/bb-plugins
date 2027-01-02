@@ -127,12 +127,13 @@ export function MobilePanel({ t, count, collapse, children, actions }: {
   );
 
   // Render outside the host's size container, which can clip fixed children.
+  // Stay above bb's floating sidebar toggle (46) and below its drawers (50).
   return createPortal(
     <div
       data-bb-plugin-root=""
       data-bb-plugin="ask-owner"
       data-bb-portaled-overlay=""
-      className="fixed inset-0 z-40 bg-black/40 [overflow-wrap:anywhere]"
+      className="fixed inset-0 z-[47] bg-black/40 [overflow-wrap:anywhere]"
       onClick={(event) => { if (event.target === event.currentTarget) collapse?.(); }}
     >
       {panel}
